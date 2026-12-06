@@ -1,0 +1,99 @@
+:root{color-scheme:dark;font-family:"Segoe UI Variable","Segoe UI",sans-serif;background:transparent;color:#edf3f2;--mini-accent:#9ac9d2}
+*{box-sizing:border-box}
+html,body,#app{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+.mini-shell{position:relative;width:100%;height:100%;display:grid;grid-template-columns:43px minmax(0,1fr) auto;align-items:center;gap:9px;padding:8px 10px;overflow:hidden;border:1px solid color-mix(in srgb,var(--mini-accent) 20%,rgba(220,237,239,.09));border-radius:16px;background:radial-gradient(120% 170% at 0% 0%,color-mix(in srgb,var(--mini-accent) 8%,transparent),transparent 56%),linear-gradient(135deg,rgba(17,23,27,.46),rgba(5,8,11,.36));backdrop-filter:blur(20px) saturate(1.12);-webkit-backdrop-filter:blur(20px) saturate(1.12);box-shadow:0 7px 18px rgba(0,0,0,.17),inset 0 1px rgba(240,250,250,.045);user-select:none;-webkit-user-select:none;cursor:grab;transition:border-radius .2s,border-color .2s,background .2s}
+.mini-shell:active{cursor:grabbing}
+.mini-art{width:43px;height:43px;border-radius:9px;background:radial-gradient(circle at 30% 25%,var(--mini-accent),#28343a 61%,#101518);background-size:cover;background-position:center;box-shadow:0 3px 12px rgba(0,0,0,.36),0 0 13px color-mix(in srgb,var(--mini-accent) 18%,transparent)}
+.mini-info{min-width:0;display:flex;flex-direction:column;gap:2px;padding-right:2px}
+.mini-heading{display:flex;align-items:center;justify-content:space-between;min-height:9px}
+.mini-kicker{font:7px Consolas,monospace;letter-spacing:.15em;color:color-mix(in srgb,var(--mini-accent) 72%,#a8b9bc)}
+.mini-grip{font-size:12px;line-height:1;color:rgba(225,239,240,.26)}
+.mini-info strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.25;font-weight:600;letter-spacing:.005em;color:#f0f5f3}
+.mini-artist{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;line-height:1.2;color:#9da9aa}
+.mini-seek{--seek-progress:0%;appearance:none;-webkit-appearance:none;width:100%;height:12px;margin:1px 0 0;padding:0;background:transparent;cursor:pointer;touch-action:pan-y}
+.mini-seek::-webkit-slider-runnable-track{height:2px;border-radius:99px;background:linear-gradient(to right,var(--mini-accent) 0 var(--seek-progress),rgba(255,255,255,.15) var(--seek-progress) 100%)}
+.mini-seek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:7px;height:7px;margin-top:-2.5px;border:0;border-radius:50%;background:#f1faf8;box-shadow:0 0 0 2px color-mix(in srgb,var(--mini-accent) 25%,transparent)}
+.mini-seek::-moz-range-track{height:2px;border-radius:99px;background:rgba(255,255,255,.15)}
+.mini-seek::-moz-range-progress{height:2px;border-radius:99px;background:var(--mini-accent)}
+.mini-seek::-moz-range-thumb{width:7px;height:7px;border:0;border-radius:50%;background:#f1faf8}
+.mini-times{display:flex;justify-content:space-between;margin-top:-2px;font:7px Consolas,monospace;color:#879394}
+.mini-controls{display:flex;align-items:center;gap:0;padding-top:8px;cursor:default}
+.mini-controls button{display:grid;place-items:center;width:22px;height:25px;padding:0;border:0;border-radius:50%;background:transparent;color:#cbd8d8;cursor:pointer;font-size:9px;transition:background .16s,color .16s}
+.mini-controls button:hover{background:rgba(255,255,255,.09);color:#fff}
+.mini-controls .mini-play{width:27px;height:27px;background:var(--mini-accent);color:#071014;font-size:10px;box-shadow:0 0 12px color-mix(in srgb,var(--mini-accent) 22%,transparent)}
+.mini-controls .mini-play:hover{background:#e3f4f4;color:#071014}
+.mini-controls .mini-close{width:17px;height:22px;margin:-22px -3px 0 1px;color:#788587;font-size:13px}
+.mini-controls .mini-close:hover{color:white}
+.mini-mode-toggle{position:absolute;z-index:5;top:3px;right:5px;display:grid;place-items:center;width:19px;height:18px;padding:0;border:1px solid rgba(225,240,241,.07);border-radius:6px;background:rgba(7,12,15,.34);backdrop-filter:blur(10px);color:#b9d1d3;font-size:12px;line-height:1;cursor:pointer;opacity:.56;transition:opacity .16s,border-color .16s,background .16s}
+.mini-mode-toggle:hover,.mini-mode-toggle:focus-visible{opacity:1;border-color:color-mix(in srgb,var(--mini-accent) 48%,transparent);background:rgba(12,21,25,.96)}
+.mini-wave{display:none;align-items:center;justify-content:flex-end;gap:3px;width:48px;height:24px;padding-right:3px}
+.mini-wave i{display:block;width:3px;height:8px;border-radius:4px;background:linear-gradient(to top,color-mix(in srgb,var(--mini-accent) 55%,#5c777e),#e2f5f3);opacity:.72;transform:scaleY(.32);transform-origin:center;animation:island-wave 820ms ease-in-out infinite;animation-play-state:paused;will-change:transform,opacity}
+.mini-wave i:nth-child(1),.mini-wave i:nth-child(9){animation-duration:760ms}
+.mini-wave i:nth-child(2),.mini-wave i:nth-child(8){animation-duration:930ms;animation-delay:-260ms}
+.mini-wave i:nth-child(3),.mini-wave i:nth-child(7){animation-duration:680ms;animation-delay:-420ms}
+.mini-wave i:nth-child(4),.mini-wave i:nth-child(6){animation-duration:880ms;animation-delay:-160ms}
+.mini-wave i:nth-child(5){animation-duration:610ms;animation-delay:-330ms}
+@keyframes island-wave{0%,100%{transform:scaleY(.24);opacity:.58}48%{transform:scaleY(1);opacity:1}}
+.mini-shell.is-playing .mini-wave i{animation-play-state:running}
+/* Floating island: only the track title and animated waveform remain visible. */
+.mini-shell[data-mode="island"]{grid-template-columns:minmax(0,1fr) 54px;gap:5px;padding:0 14px 0 18px;border-radius:999px;border-color:color-mix(in srgb,var(--mini-accent) 24%,rgba(235,248,248,.10));background:radial-gradient(70% 180% at 8% 50%,color-mix(in srgb,var(--mini-accent) 10%,transparent),transparent 75%),linear-gradient(120deg,rgba(17,24,29,.48),rgba(5,9,12,.38));backdrop-filter:blur(22px) saturate(1.12);-webkit-backdrop-filter:blur(22px) saturate(1.12);box-shadow:0 6px 18px rgba(0,0,0,.20),0 0 12px color-mix(in srgb,var(--mini-accent) 4%,transparent),inset 0 1px rgba(245,255,255,.045)}
+.mini-shell[data-mode="island"] .mini-art,.mini-shell[data-mode="island"] .mini-heading,.mini-shell[data-mode="island"] .mini-artist,.mini-shell[data-mode="island"] .mini-seek,.mini-shell[data-mode="island"] .mini-times,.mini-shell[data-mode="island"] .mini-controls{display:none}
+.mini-shell[data-mode="island"] .mini-info{padding:0}
+.mini-shell[data-mode="island"] .mini-info strong{font-size:12px;font-weight:550;letter-spacing:.012em}
+.mini-shell[data-mode="island"] .mini-wave{display:flex}
+.mini-shell[data-mode="island"] .mini-mode-toggle{top:2px;right:7px;opacity:0;width:16px;height:15px;border-radius:50%;font-size:10px}
+.mini-shell[data-mode="island"]:hover .mini-mode-toggle,.mini-shell[data-mode="island"] .mini-mode-toggle:focus-visible{opacity:.96}
+@media(prefers-reduced-motion:reduce){.mini-shell,.mini-controls button,.mini-mode-toggle{transition:none}.mini-wave i{animation:none;transform:scaleY(.48)}}
+
+/* Low-cost mode while the main MFLAC! window is minimized. */
+html.background-mode .mini-shell,
+html.background-mode .mini-mode-toggle {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: none !important;
+}
+html.background-mode .mini-shell {
+  box-shadow: inset 0 1px rgba(240,250,250,.035);
+}
+html.background-mode .mini-wave i {
+  /* Keep the island waveform alive, but use a slower, lightweight animation. */
+  animation-duration: 1.25s;
+  will-change: auto;
+}
+html.background-mode .mini-controls button {
+  transition: none !important;
+}
+
+
+/* ───────── v1.4 compact + adaptive ───────── */
+:root{font-family:"Segoe UI Variable","Segoe UI",sans-serif}
+.mini-measure{position:fixed;left:-9999px;top:-9999px;visibility:hidden;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:.012em}
+.mini-title{display:block;overflow:hidden;white-space:nowrap}
+.mini-title span{display:inline-block;white-space:nowrap}
+.mini-title span.marquee{animation:mini-marquee 9s ease-in-out infinite alternate}
+@keyframes mini-marquee{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--marquee-shift))}}
+html.background-mode .mini-title span.marquee{animation:none}
+
+/* Full card: tighter, kicker row removed */
+.mini-shell{grid-template-columns:40px minmax(0,1fr) auto;gap:8px;padding:7px 9px}
+.mini-art{width:40px;height:40px}
+.mini-heading{display:none}
+.mini-info{gap:3px;justify-content:center}
+.mini-info strong{font-size:12px}
+.mini-controls{padding-top:0}
+.mini-controls .mini-close{margin:0 0 0 2px;width:17px;height:22px}
+
+/* Island pill: slim, content-sized, expands on hover to reveal controls */
+.mini-shell[data-mode="island"]{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0 14px 0 18px;transition:none}
+.mini-shell[data-mode="island"] .mini-title{display:block}
+.mini-shell[data-mode="island"] .mini-info strong{font-size:12px;line-height:1.2}
+.mini-shell[data-mode="island"] .mini-wave{width:34px;height:20px;padding-right:0;gap:2.5px}
+.mini-shell[data-mode="island"] .mini-wave i{width:2.5px}
+.mini-shell[data-mode="island"] .mini-mode-toggle{display:none}
+.mini-shell[data-mode="island"].peek{grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;padding:0 8px 0 16px}
+.mini-shell[data-mode="island"].peek .mini-controls{display:flex;padding:0;gap:1px}
+.mini-shell[data-mode="island"].peek .mini-controls button{width:24px;height:24px;font-size:9px}
+.mini-shell[data-mode="island"].peek .mini-controls .mini-play{width:26px;height:26px}
+.mini-shell[data-mode="island"].peek .mini-controls .mini-close{display:none}
+.mini-shell[data-mode="island"].peek .mini-mode-toggle{display:grid;position:static;width:22px;height:22px;opacity:.85;border-radius:50%;font-size:11px}
+.mini-shell[data-mode="island"].peek .mini-wave{width:26px}

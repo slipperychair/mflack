@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MFLAC!",
+  "version": "1.2.2",
+  "identifier": "com.mflac.player",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1430",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "MFLAC!",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 850,
+        "minHeight": 600
+      },
+      {
+        "label": "lyrics",
+        "title": "MFLAC! — Lyrics",
+        "url": "index.html?window=lyrics",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 640,
+        "minHeight": 440,
+        "visible": false,
+        "resizable": true,
+        "decorations": false,
+        "transparent": false,
+        "shadow": false,
+        "center": true,
+        "skipTaskbar": false,
+        "create": false
+      },
+      {
+        "label": "mini",
+        "title": "MFLAC! — Mini Player",
+        "url": "index.html?window=mini",
+        "width": 300,
+        "height": 80,
+        "minWidth": 140,
+        "minHeight": 34,
+        "visible": false,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": false,
+        "x": 80,
+        "y": 80,
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "MFLAC!",
+    "category": "Music",
+    "shortDescription": "A lightweight offline-first music player",
+    "longDescription": "MFLAC! is a local music player for Windows with a persistent library, playlists, synchronized local lyrics and a cinematic listening interface.",
+    "copyright": "Copyright © 2026 MFLAC!"
+  }
+}

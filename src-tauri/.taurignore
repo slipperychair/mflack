@@ -1,0 +1,3 @@
+# Ignore build outputs so the Tauri CLI does not try to watch locked MSVC artifacts.
+target/
+gen/schemas/

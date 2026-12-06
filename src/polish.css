@@ -1,0 +1,393 @@
+/* MFLAC! 1.0.1 visual polish — album-led colour, static lighting, no heavy canvas effects. */
+:root {
+  --accent: #8eb8c6;
+  --accent-bright: #d1eaf0;
+  --accent-halo: rgba(142, 184, 198, .22);
+}
+body {
+  background:
+    radial-gradient(ellipse at 82% 28%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 46%),
+    radial-gradient(ellipse at 18% 88%, rgba(53, 91, 118, .075), transparent 48%),
+    #050505;
+}
+.app-shell {
+  isolation: isolate;
+}
+.topbar {
+  border-bottom-color: color-mix(in srgb, var(--accent) 18%, rgba(238,234,226,.07));
+}
+.nav-item.active::after {
+  height: 2px;
+  box-shadow: 0 0 13px var(--accent-halo);
+}
+.workspace-heading h1 em {
+  color: color-mix(in srgb, var(--accent) 82%, #f2f3ee);
+  text-shadow: 0 0 28px var(--accent-halo);
+}
+.feature-card {
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, rgba(255,255,255,.06));
+  box-shadow: 0 18px 55px rgba(0,0,0,.28), 0 0 34px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.feature-image {
+  filter: saturate(.9) contrast(1.035);
+}
+.feature-card:hover .feature-image {
+  filter: saturate(1.02) contrast(1.04);
+}
+.feature-content h2 em {
+  color: color-mix(in srgb, var(--accent) 72%, #f3f0e8);
+}
+.track-row {
+  border-top-color: color-mix(in srgb, var(--accent) 9%, var(--line-soft));
+}
+.track-row:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.track-row.selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--accent) 82%, transparent);
+}
+.track-row.selected .track-details strong {
+  color: #f3f3ef;
+}
+.track-number,
+.track-album,
+.track-duration {
+  color: #818b8c;
+}
+.now-column {
+  position: relative;
+  padding: 17px 18px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 17%, rgba(255,255,255,.055));
+  border-radius: 10px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 5%, rgba(15,17,18,.94)), rgba(7,8,9,.84) 52%);
+  box-shadow: 0 18px 54px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.035);
+}
+.now-art {
+  border-radius: 7px;
+  box-shadow: 0 22px 48px rgba(0,0,0,.52), 0 0 24px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.now-track-info h2 {
+  color: #f0f1ed;
+}
+.now-track-info p {
+  color: color-mix(in srgb, var(--accent) 48%, #9a9d9a);
+}
+.lyric-preview .lyric-active {
+  color: color-mix(in srgb, var(--accent) 58%, #f1f0e9);
+}
+.player-bar {
+  border-top-color: color-mix(in srgb, var(--accent) 24%, rgba(238,234,226,.10));
+  background: linear-gradient(90deg, rgba(10,11,12,.96), rgba(7,8,9,.94));
+  box-shadow: 0 -12px 36px rgba(0,0,0,.20);
+  backdrop-filter: none;
+}
+.play-button {
+  background: var(--accent);
+  color: #070a0b;
+  box-shadow: 0 0 22px var(--accent-halo);
+  transition: transform .18s ease, box-shadow .2s ease, background .2s ease;
+}
+.play-button:hover {
+  background: var(--accent-bright);
+  box-shadow: 0 0 28px var(--accent-halo);
+  transform: scale(1.06);
+}
+.control-button:hover,
+.control-active,
+.text-button span,
+.lyrics-open span {
+  color: var(--accent-bright);
+}
+.progress-row input {
+  accent-color: var(--accent);
+}
+.import-button:hover,
+.round-button:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, white 12%);
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.toast {
+  border-color: color-mix(in srgb, var(--accent) 28%, rgba(255,255,255,.1));
+  box-shadow: 0 12px 36px rgba(0,0,0,.38), 0 0 24px color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.reduced-effects body,
+.reduced-effects .player-bar {
+  background-color: #050505;
+}
+.reduced-effects .feature-image,
+.reduced-effects .now-art {
+  filter: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* The low-power profile keeps the visual identity but removes expensive live blur/filter work. */
+.reduced-effects *,
+.reduced-effects *::before,
+.reduced-effects *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+}
+.reduced-effects .feature-image,
+.reduced-effects .now-art,
+.reduced-effects .art-reflection,
+.reduced-effects .track-thumb,
+.reduced-effects .intro-video-shade {
+  filter: none !important;
+}
+.reduced-effects .feature-card,
+.reduced-effects .now-column,
+.reduced-effects .player-bar,
+.reduced-effects .utility-dialog {
+  box-shadow: 0 10px 28px rgba(0,0,0,.28) !important;
+}
+.reduced-effects .track-row,
+.reduced-effects .feature-card,
+.reduced-effects .now-art,
+.reduced-effects button {
+  transition-duration: .12s !important;
+}
+.reduced-effects .feature-card:hover,
+.reduced-effects .now-art:hover,
+.reduced-effects .track-row:hover {
+  transform: none !important;
+}
+
+/* Extra contrast on interactive elements without persistent animation or blur. */
+.nav-item.active {
+  color: var(--accent-bright);
+}
+.nav-item.active::after {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-halo);
+}
+.workspace-heading .eyebrow i {
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent-halo);
+}
+.feature-content h2 em {
+  text-shadow: 0 0 22px var(--accent-halo);
+}
+.now-column {
+  overflow: hidden;
+  isolation: isolate;
+}
+.now-column::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 18%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 58%);
+}
+.player-bar::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 8%;
+  width: 84%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-halo), transparent);
+}
+.bar-art {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.track-row.selected .track-thumb {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.reduced-effects .now-column::before {
+  opacity: .7;
+}
+
+.now-column > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ───────── v1.3 performance + UI polish ───────── */
+
+/* Long libraries: only lay out / paint rows that are on screen. Big win on low-RAM laptops. */
+.track-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+/* Infinite decorative animations burn CPU/GPU for no benefit when nobody can see them. */
+.reduced-effects *,
+.reduced-effects *::before,
+.reduced-effects *::after {
+  animation-iteration-count: 1 !important;
+}
+body:not(.entered) .workspace *,
+html:has(body.window-hidden) * {
+  animation-play-state: paused !important;
+}
+
+/* Now-playing column no longer slides under the player bar on shorter screens (720p laptops). */
+.now-art-wrap {
+  width: min(100%, 320px, max(150px, calc(100vh - 520px)));
+}
+.now-column {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .14) transparent;
+}
+
+/* Readability: inactive navigation was ~3.6:1 contrast on the dark background. */
+.nav-item { color: #9a968d; }
+.nav-item:hover { color: #d9d4c9; }
+.heading-right, .eyebrow { color: #8b877e; }
+
+/* Keyboard users get a clear, accent-coloured focus ring everywhere. */
+button:focus-visible,
+input:focus-visible,
+.nav-item:focus-visible,
+.track-row:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent-bright, var(--accent, #c9b99e));
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* Comfortable hit targets for icon buttons and the seek/volume sliders. */
+.icon-button { min-width: 38px; min-height: 38px; }
+input[type="range"] { cursor: pointer; }
+
+/* Thin, unobtrusive scrollbars across the app. */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .28); }
+
+/* Friendly empty state with a real call to action. */
+.empty-library {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 26px 4px;
+  color: #a19d94;
+  font-size: 13px;
+}
+.empty-library strong { color: #e9e4da; font-size: 17px; font-weight: 500; letter-spacing: -.02em; }
+.empty-library button {
+  padding: 10px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-bright, var(--accent));
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .2s, transform .2s;
+}
+.empty-library button:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); transform: translateY(-1px); }
+
+/* ───────── v1.5 typography: thin Montserrat (bundled, works offline) ───────── */
+@font-face {
+  font-family: "Montserrat";
+  src: url("./fonts/Montserrat-var.woff") format("woff");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --font-ui: "Montserrat", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Change these three numbers to make the whole app thinner or bolder (100 = Thin ... 900 = Black). */
+  --fw-body: 300;
+  --fw-strong: 400;
+  --fw-display: 200;
+  font-family: var(--font-ui);
+}
+*, *::before, *::after { font-family: var(--font-ui) !important; }
+body { font-weight: var(--fw-body); -webkit-font-smoothing: antialiased; }
+button, input, select { font-weight: var(--fw-body); }
+em { font-style: normal !important; font-weight: var(--fw-display); }
+h1, h2 { font-weight: var(--fw-display); letter-spacing: -.03em; }
+h3, h4, strong, b { font-weight: var(--fw-strong); }
+.eyebrow, .feature-kicker { letter-spacing: .13em; font-weight: 400; }
+.nav-item.active, .nav-item:hover { font-weight: var(--fw-strong); }
+.track-details strong { font-weight: var(--fw-strong); letter-spacing: 0; }
+/* Montserrat runs wider than Segoe UI, so tighten the densest rows a little. */
+.nav-item { letter-spacing: -.005em; }
+.track-details small, .track-album, .track-duration { font-weight: var(--fw-body); }
+
+
+/* ───────── v1.4 smooth welcome → player cross-fade ───────── */
+.welcome-hidden {
+  opacity: 0 !important;
+  transform: scale(1.04) !important;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 1s cubic-bezier(.4, 0, .2, 1),
+    transform 1.2s cubic-bezier(.4, 0, .2, 1),
+    visibility 0s linear 1.2s !important;
+}
+.workspace-visible {
+  animation: mflac-enter 1.15s cubic-bezier(.22, .8, .3, 1) .4s both !important;
+}
+.workspace-visible .workspace-heading { animation: mflac-rise .9s cubic-bezier(.22, .8, .3, 1) .55s both; }
+.workspace-visible .collection-column { animation: mflac-rise .95s cubic-bezier(.22, .8, .3, 1) .7s both; }
+.workspace-visible .now-column { animation: mflac-rise .95s cubic-bezier(.22, .8, .3, 1) .85s both; }
+body.entered .topbar { transition-delay: 0s, 0s, .3s, 0s, 0s !important; }
+body.entered .player-bar { transition-delay: .35s, .35s, .6s, .35s, .35s, .35s, 0s !important; }
+@keyframes mflac-enter {
+  from { opacity: 0; transform: translateY(20px) scale(.992); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mflac-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+/* Gentle fade whenever the tab/page content changes. */
+.list-fade { animation: mflac-list-in .42s cubic-bezier(.22, .8, .3, 1) both; }
+@keyframes mflac-list-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .welcome-hidden { transition-duration: .01ms !important; }
+  .workspace-visible, .workspace-visible *, .list-fade { animation-duration: .01ms !important; animation-delay: 0s !important; }
+}
+
+
+/* ───────── v1.5 sort control ───────── */
+.sort-control { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; font-size: 11px; color: #9a968d; }
+.sort-control[hidden] { display: none; }
+.sort-control label { letter-spacing: .08em; text-transform: uppercase; font-size: 9px; }
+.sort-control select {
+  appearance: none; -webkit-appearance: none; padding: 7px 28px 7px 12px; cursor: pointer;
+  color: var(--paper, #eeeae2); font-size: 11px;
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 999px; outline: none;
+  background: rgba(255, 255, 255, .05) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23b9b5aa' stroke-width='1.3'/></svg>") no-repeat right 11px center;
+  transition: border-color .2s, background-color .2s;
+}
+.sort-control select:hover, .sort-control select:focus-visible { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sort-control select option { background: #15161a; color: #eeeae2; }
+.sort-control button {
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; cursor: pointer;
+  color: var(--accent-bright, var(--accent)); font-size: 14px;
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 50%; background: rgba(255, 255, 255, .05);
+  transition: border-color .2s, transform .2s;
+}
+.sort-control button:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); transform: translateY(-1px); }
+
+/* ───────── v1.5 right panel: compact, fixed-size card that stays in view ───────── */
+.content-grid { align-items: start; }
+.now-column {
+  align-self: start !important;
+  position: sticky; top: 14px;
+  height: auto; max-height: calc(100vh - 142px); min-height: 0;
+  overflow: hidden;
+  padding: 14px 18px 14px;
+}
+.now-art-wrap { width: min(100%, 260px, max(120px, calc(100vh - 560px))); }
+.now-track-info { margin: 12px 0 8px; }
+.now-track-info h2 { font-size: 17px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.now-track-info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyric-preview { max-height: 92px; overflow: hidden; margin-top: 4px; padding-top: 10px; }
+.lyric-preview p { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.lyrics-open { margin-top: 10px; flex-shrink: 0; }

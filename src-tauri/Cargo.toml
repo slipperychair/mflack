@@ -1,0 +1,45 @@
+[package]
+name = "astra-lyrics"
+version = "1.2.2"
+description = "Mflac! local music player"
+authors = ["you"]
+edition = "2024"
+
+[lib]
+name = "astra_lyrics_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2.5"
+rusqlite = { version = "0.32", features = ["bundled"] }
+lofty = "=0.23.2"
+base64 = "0.22"
+rodio = "0.21"
+cpal = "0.16"
+
+# IMPORTANT for audio smoothness: rodio's mixer and the codecs run inside the real-time
+# audio path. With the default dev profile every dependency is compiled at opt-level 0,
+# which is 10-50x slower and underruns on modest CPUs. Optimise all dependencies even in
+# `tauri dev`; only this crate's own code stays quick-to-compile.
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+incremental = false

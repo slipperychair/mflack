@@ -1,0 +1,16 @@
+{
+  "name": "mflac",
+  "private": true,
+  "version": "1.2.2",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "tauri:dev:quiet": "tauri dev --no-watch"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "vite": "^8.4.0"
+  }
+}

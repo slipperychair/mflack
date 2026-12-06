@@ -1,0 +1,105 @@
+* { box-sizing: border-box; }
+html, body, #app { width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; overflow: hidden; }
+html { color-scheme: dark; background: #050505; }
+body { color: #f1eee8; background: #050505; font-family: "Segoe UI Variable", "Segoe UI", sans-serif; }
+button { font: inherit; }
+.lyrics-stage {
+  --lyrics-accent: #b9a98e;
+  --lyrics-accent-soft: color-mix(in srgb, var(--lyrics-accent) 70%, white);
+  position: relative; isolation: isolate; display: flex; flex-direction: column;
+  width: 100%; height: 100%; min-height: 0; overflow: hidden; background: #050505;
+}
+/* Glassy backdrop: a tiny cover scaled up and blurred once (static, so it costs almost nothing
+   to render), tinted with the cover's own accent colour. */
+.lyrics-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.bg-layer {
+  position: absolute; inset: -12%; opacity: 0; transition: opacity 1.1s ease;
+  background-size: cover; background-position: center;
+  filter: blur(46px) saturate(1.55) brightness(.78); transform: scale(1.12);
+}
+.bg-layer.on { opacity: 1; }
+.bg-glow {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse at 22% 52%, color-mix(in srgb, var(--lyrics-accent) 34%, transparent), transparent 55%),
+    radial-gradient(ellipse at 85% 10%, color-mix(in srgb, var(--lyrics-accent) 16%, transparent), transparent 50%);
+  transition: background .8s ease;
+}
+.bg-vignette {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(4,5,7,.42), rgba(4,5,7,.20) 40%, rgba(4,5,7,.58)),
+              radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.45));
+}
+.lyrics-stage::before, .lyrics-stage::after { display: none; }
+.lyrics-topbar { display: flex; align-items: center; justify-content: space-between; min-height: 70px; padding: 0 clamp(22px, 4vw, 62px); border-bottom: 1px solid rgba(255,255,255,.075); user-select: none; }
+.lyrics-brand { display: flex; align-items: center; gap: 12px; color: rgba(255,255,255,.82); font-size: 10px; font-weight: 700; letter-spacing: .2em; }
+.brand-glyph { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid color-mix(in srgb, var(--lyrics-accent) 60%, transparent); border-radius: 8px; color: var(--lyrics-accent); font-family: Georgia, serif; font-size: 16px; }
+.brand-word span { color: rgba(255,255,255,.35); font-size: 9px; letter-spacing: .17em; }
+.lyrics-actions { display: flex; align-items: center; gap: 20px; }
+.lyrics-action { padding: 10px 12px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: rgba(255,255,255,.54); font-size: 9px; font-weight: 700; letter-spacing: .17em; cursor: pointer; transition: color .2s ease, border-color .2s ease, background .2s ease; }
+.lyrics-action:hover { border-color: rgba(255,255,255,.13); background: rgba(255,255,255,.045); color: #fff; }
+.lyrics-close span { margin-left: 7px; font-size: 15px; }
+.lyrics-main { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; padding: 4vh clamp(22px, 6vw, 100px) 6vh; }
+.lyrics-trackline { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 11px; max-width: 85vw; color: rgba(255,255,255,.45); font-size: 10px; font-weight: 600; letter-spacing: .16em; text-align: center; text-transform: uppercase; }
+.track-pulse { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--lyrics-accent); box-shadow: 0 0 16px color-mix(in srgb, var(--lyrics-accent) 65%, transparent); }
+.track-separator { color: rgba(255,255,255,.2); }
+.lyrics-display { display: flex; width: min(1120px, 100%); flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.lyrics-kicker { margin-bottom: clamp(24px, 4vh, 48px); color: color-mix(in srgb, var(--lyrics-accent) 82%, white 18%); font-size: 9px; font-weight: 700; letter-spacing: .32em; text-transform: uppercase; }
+.lyrics-current-wrap { display: flex; width: 100%; min-height: 180px; align-items: center; justify-content: center; }
+.lyrics-current { max-width: 100%; margin: 0; color: #f2eee6; font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 5.2vw, 76px); font-weight: 400; letter-spacing: -.045em; line-height: 1.2; text-wrap: balance; text-shadow: 0 8px 48px rgba(0,0,0,.42), 0 0 55px color-mix(in srgb, var(--lyrics-accent) 12%, transparent); }
+.lyrics-current.lyrics-plain { max-width: min(960px, 100%); max-height: 56vh; overflow: auto; padding: 8px 18px; white-space: pre-line; overflow-wrap: anywhere; font-family: "Segoe UI Variable", "Segoe UI", sans-serif; font-size: clamp(17px, 2vw, 27px); font-weight: 400; letter-spacing: .005em; line-height: 1.72; text-wrap: pretty; text-shadow: 0 8px 40px rgba(0,0,0,.38); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
+.lyric-enter { opacity: 0; transform: translateY(22px) scale(.985); filter: blur(7px); }
+.lyric-enter-active { animation: lyric-arrive 760ms cubic-bezier(.2,.75,.25,1) both; }
+@keyframes lyric-arrive { 0% { opacity: 0; transform: translateY(22px) scale(.985); filter: blur(7px); } 65% { opacity: 1; filter: blur(0); } 100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
+.lyrics-empty { max-width: 530px; padding: 30px; color: rgba(255,255,255,.52); }
+.lyrics-empty[hidden], .lyrics-current-wrap[hidden] { display: none; }
+.empty-symbol { display: block; margin-bottom: 22px; color: var(--lyrics-accent); font-family: Georgia, serif; font-size: 42px; }
+.lyrics-empty h1 { margin: 0 0 12px; color: rgba(255,255,255,.9); font-family: Georgia, serif; font-size: clamp(27px, 3vw, 40px); font-weight: 400; letter-spacing: -.035em; }
+.lyrics-empty p { margin: 0 auto; max-width: 430px; font-size: 13px; line-height: 1.8; }
+.lyrics-empty button { margin-top: 24px; padding: 12px 17px; border: 1px solid color-mix(in srgb, var(--lyrics-accent) 42%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--lyrics-accent) 9%, transparent); color: #e9dfce; font-size: 9px; font-weight: 700; letter-spacing: .18em; cursor: pointer; }
+.lyrics-footer { display: flex; width: min(680px, 70vw); align-items: center; gap: 15px; margin-top: 5vh; color: rgba(255,255,255,.34); font-size: 10px; font-variant-numeric: tabular-nums; }
+.lyrics-progress { height: 2px; flex: 1; overflow: hidden; border-radius: 2px; background: rgba(255,255,255,.12); }
+#progress-fill { width: 0; height: 100%; background: var(--lyrics-accent); box-shadow: 0 0 10px var(--lyrics-accent); transition: width .25s linear; }
+.lyrics-corner-note { position: absolute; right: 25px; bottom: 17px; color: rgba(255,255,255,.18); font-size: 8px; letter-spacing: .18em; pointer-events: none; }
+@media (max-width: 700px) { .lyrics-topbar { min-height: 58px; padding: 0 16px; } .lyrics-actions { gap: 5px; } .lyrics-trackline { gap: 7px; font-size: 8px; } .lyrics-current { font-size: clamp(30px, 8vw, 48px); } .lyrics-footer { width: 88vw; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ───────── cover + glass layout ───────── */
+.lyrics-topbar { border-bottom-color: rgba(255,255,255,.10); background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); }
+.lyrics-main { display: grid; grid-template-columns: minmax(250px, 30vw) minmax(0, 1fr); gap: clamp(28px, 5vw, 90px); align-items: center; justify-content: stretch; }
+.lyrics-body { display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; align-items: center; justify-content: center; }
+.lyrics-trackline { display: none; }
+.lyrics-cover-panel { display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 3vh, 28px); min-width: 0; }
+.cover-frame {
+  position: relative; width: min(100%, 46vh, 420px); aspect-ratio: 1; overflow: hidden; border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.22);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--lyrics-accent) 40%, #14161a), #0b0c0f);
+  box-shadow: 0 30px 70px rgba(0,0,0,.55), 0 0 90px color-mix(in srgb, var(--lyrics-accent) 38%, transparent), inset 0 1px rgba(255,255,255,.25);
+}
+.cover-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(135deg, rgba(255,255,255,.18), transparent 38%); }
+.cover-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-frame img[hidden], .cover-placeholder[hidden] { display: none; }
+.cover-placeholder { display: grid; width: 100%; height: 100%; place-items: center; color: var(--lyrics-accent-soft); font-family: Georgia, serif; font-size: clamp(54px, 9vh, 110px); }
+.cover-meta { display: grid; gap: 6px; width: min(100%, 420px); text-align: center; }
+.cover-meta h2 { margin: 0; color: #fff; font-size: clamp(18px, 2.6vh, 26px); font-weight: 600; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; text-shadow: 0 2px 20px rgba(0,0,0,.5); }
+.cover-meta p { margin: 0; color: var(--lyrics-accent-soft); font-size: clamp(13px, 1.9vh, 17px); font-weight: 500; }
+.cover-meta span { color: rgba(255,255,255,.5); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+
+/* Lyrics get the cover's accent: warm white with a soft accent glow. */
+.lyrics-current { color: color-mix(in srgb, var(--lyrics-accent) 14%, #fff); text-shadow: 0 0 46px color-mix(in srgb, var(--lyrics-accent) 55%, transparent), 0 6px 34px rgba(0,0,0,.55); }
+.lyrics-current.lyrics-plain { text-shadow: 0 2px 18px rgba(0,0,0,.55); background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.10); border-radius: 18px; }
+.lyrics-kicker { color: var(--lyrics-accent-soft); }
+.brand-glyph { background: color-mix(in srgb, var(--lyrics-accent) 14%, transparent); }
+.lyrics-progress { background: rgba(255,255,255,.16); }
+#progress-fill { box-shadow: 0 0 14px var(--lyrics-accent); }
+.lyrics-action:hover { background: rgba(255,255,255,.10); }
+.lyrics-footer { color: rgba(255,255,255,.55); }
+
+@media (max-width: 900px) {
+  .lyrics-main { grid-template-columns: 1fr; gap: 12px; padding-top: 2vh; }
+  .lyrics-cover-panel { flex-direction: row; justify-content: center; gap: 14px; }
+  .cover-frame { width: 96px; border-radius: 12px; }
+  .cover-meta { text-align: left; width: auto; max-width: 52vw; }
+  .lyrics-trackline { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .bg-layer { transition: none; } }
