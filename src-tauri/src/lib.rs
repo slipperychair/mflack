@@ -13,9 +13,9 @@ use std::{
         mpsc::{self, TryRecvError},
     },
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use walkdir::WalkDir;
 
 #[derive(Debug, Clone, Serialize)]
@@ -968,6 +968,18 @@ mod win_sched {
         ) -> i32;
     }
 
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> i32;
+    }
+
+    /// Initialise COM (multithreaded) on the calling thread; required before WinRT/SMTC calls.
+    pub fn init_com_multithreaded() {
+        unsafe {
+            CoInitializeEx(std::ptr::null_mut(), 0);
+        }
+    }
+
     #[link(name = "avrt")]
     unsafe extern "system" {
         fn AvSetMmThreadCharacteristicsW(task: *const u16, index: *mut u32) -> *mut c_void;
@@ -1193,31 +1205,68 @@ impl Drop for AudioEngine {
     }
 }
 
-fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
-    // Keep the CPAL stream on this dedicated worker thread. The decoder itself
-    // runs on a second thread and supplies a bounded queue of decoded PCM data.
-    set_decoder_thread_priority();
+// ── Output-device following ──────────────────────────────────────────────────
+// The audio stream is bound to whichever device was the Windows default when it was opened.
+// Without these helpers, connecting Bluetooth headphones while MFLAC! is running left the
+// sound on the old speakers until the app was restarted.
+static FOLLOW_OUTPUT: AtomicBool = AtomicBool::new(true);
+const DEVICE_CHECK_INTERVAL: Duration = Duration::from_millis(1500);
+
+fn default_output_name() -> Option<String> {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    cpal::default_host()
+        .default_output_device()
+        .and_then(|device| device.name().ok())
+}
+
+fn output_device_exists(name: &str) -> bool {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    cpal::default_host()
+        .output_devices()
+        .map(|mut devices| devices.any(|device| device.name().map(|n| n == name).unwrap_or(false)))
+        .unwrap_or(false)
+}
+
+fn open_output_stream(failed: &Arc<AtomicBool>) -> Result<rodio::OutputStream, String> {
     // A larger device buffer tolerates late scheduling of the audio callback (the usual
     // cause of background crackle on slow CPUs). Try big first, then smaller, then default.
     let preferred = [8192u32, 4096, 2048].iter().find_map(|&frames| {
+        let flag = Arc::clone(failed);
         OutputStreamBuilder::from_default_device()
             .and_then(|builder| {
                 builder
                     .with_buffer_size(cpal::BufferSize::Fixed(frames))
-                    .with_error_callback(|error| eprintln!("MFLAC audio output error: {error}"))
+                    .with_error_callback(move |error| {
+                        eprintln!("MFLAC audio output error: {error}");
+                        if matches!(error, cpal::StreamError::DeviceNotAvailable) {
+                            flag.store(true, Ordering::Relaxed);
+                        }
+                    })
                     .open_stream()
             })
             .map_err(|error| eprintln!("MFLAC: {frames}-frame output buffer unavailable ({error})."))
             .ok()
     });
-    let stream_result = match preferred {
+    match preferred {
         Some(stream) => Ok(stream),
         None => {
             eprintln!("MFLAC: preferred output buffers unavailable; using device defaults.");
-            OutputStreamBuilder::open_default_stream()
+            OutputStreamBuilder::open_default_stream().map_err(|error| error.to_string())
         }
-    };
-    let (output_stream, device_error) = match stream_result {
+    }
+}
+
+#[tauri::command]
+fn set_follow_output_device(enabled: bool) {
+    FOLLOW_OUTPUT.store(enabled, Ordering::Relaxed);
+}
+
+fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
+    // Keep the CPAL stream on this dedicated worker thread. The decoder itself
+    // runs on a second thread and supplies a bounded queue of decoded PCM data.
+    set_decoder_thread_priority();
+    let output_failed = Arc::new(AtomicBool::new(false));
+    let (mut output_stream, mut device_error) = match open_output_stream(&output_failed) {
         Ok(stream) => {
             eprintln!(
                 "MFLAC audio output ready; buffer: {:?}",
@@ -1225,8 +1274,10 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
             );
             (Some(stream), None)
         }
-        Err(error) => (None, Some(error.to_string())),
+        Err(error) => (None, Some(error)),
     };
+    let mut active_device_name = default_output_name();
+    let mut last_device_check = Instant::now();
 
     let mut sink: Option<Sink> = None;
     let mut current_path = String::new();
@@ -1238,8 +1289,96 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
     let mut reported_underruns = 0u64;
 
     loop {
-        match receiver.recv() {
-            Ok(AudioCommand::Play(path, reply)) => {
+        let command = match receiver.recv_timeout(DEVICE_CHECK_INTERVAL) {
+            Ok(command) => Some(command),
+            Err(mpsc::RecvTimeoutError::Timeout) => None,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
+        let is_play = matches!(command, Some(AudioCommand::Play(..)));
+
+        // Follow the Windows default output device (e.g. Bluetooth headphones connecting).
+        if FOLLOW_OUTPUT.load(Ordering::Relaxed)
+            && (is_play || last_device_check.elapsed() >= DEVICE_CHECK_INTERVAL)
+        {
+            last_device_check = Instant::now();
+            let current_name = default_output_name();
+            let stream_lost = output_failed.swap(false, Ordering::Relaxed);
+            let default_changed = current_name.is_some() && current_name != active_device_name;
+            let needs_stream = output_stream.is_none() && current_name.is_some();
+            if default_changed || stream_lost || needs_stream {
+                eprintln!(
+                    "MFLAC: output device change detected ({:?} -> {:?}); switching.",
+                    active_device_name, current_name
+                );
+                let previous_name = active_device_name.clone();
+                let previous_still_present = previous_name
+                    .as_deref()
+                    .map(output_device_exists)
+                    .unwrap_or(false);
+                let was_paused = sink.as_ref().map(|player| player.is_paused()).unwrap_or(false);
+                let had_track = !current_path.is_empty()
+                    && sink.as_ref().map(|player| !player.empty()).unwrap_or(false);
+                let resume_at = {
+                    let raw = position_offset
+                        + sink
+                            .as_ref()
+                            .map(|player| player.get_pos().as_secs_f64())
+                            .unwrap_or(0.0);
+                    if duration > 0.0 { raw.min(duration) } else { raw }
+                };
+                if let Some(old) = sink.take() {
+                    old.stop();
+                }
+                output_stream = None; // release the old device before opening the new one
+                match open_output_stream(&output_failed) {
+                    Ok(stream) => {
+                        eprintln!(
+                            "MFLAC audio output switched; buffer: {:?}",
+                            stream.config().buffer_size()
+                        );
+                        output_stream = Some(stream);
+                        device_error = None;
+                        active_device_name = default_output_name();
+                    }
+                    Err(error) => {
+                        device_error = Some(error);
+                        active_device_name = None; // try again on the next check
+                    }
+                }
+                if let (Some(stream), true) = (output_stream.as_ref(), had_track && !is_play) {
+                    let decoder_position =
+                        Duration::from_secs_f64((resume_at * speed as f64).max(0.0));
+                    match prepare_buffered_decoder(&current_path, decoder_position) {
+                        Ok((source, _, _, _, underruns)) => {
+                            let next_sink = Sink::connect_new(stream.mixer());
+                            next_sink.set_volume(volume);
+                            next_sink.set_speed(speed);
+                            next_sink.append(source);
+                            next_sink.play();
+                            // If the old device vanished (headphones switched off), pause
+                            // rather than suddenly playing out loud on the speakers.
+                            let device_vanished = previous_name.is_some() && !previous_still_present;
+                            if was_paused || device_vanished {
+                                next_sink.pause();
+                            }
+                            sink = Some(next_sink);
+                            position_offset = resume_at;
+                            underrun_counter = Some(underruns);
+                            reported_underruns = 0;
+                        }
+                        Err(error) => {
+                            eprintln!("MFLAC: could not resume playback on the new device: {error}")
+                        }
+                    }
+                }
+            }
+        }
+
+        let Some(command) = command else {
+            continue;
+        };
+        match command {
+            AudioCommand::Play(path, reply) => {
                 let result = (|| {
                     let stream = output_stream.as_ref().ok_or_else(|| {
                         device_error
@@ -1280,19 +1419,19 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
                 })();
                 let _ = reply.send(result);
             }
-            Ok(AudioCommand::Pause(reply)) => {
+            AudioCommand::Pause(reply) => {
                 if let Some(player) = &sink {
                     player.pause();
                 }
                 let _ = reply.send(Ok(()));
             }
-            Ok(AudioCommand::Resume(reply)) => {
+            AudioCommand::Resume(reply) => {
                 if let Some(player) = &sink {
                     player.play();
                 }
                 let _ = reply.send(Ok(()));
             }
-            Ok(AudioCommand::Stop(reply)) => {
+            AudioCommand::Stop(reply) => {
                 if let Some(player) = sink.take() {
                     player.stop();
                 }
@@ -1303,7 +1442,7 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
                 reported_underruns = 0;
                 let _ = reply.send(Ok(()));
             }
-            Ok(AudioCommand::Seek(seconds, reply)) => {
+            AudioCommand::Seek(seconds, reply) => {
                 let result = (|| {
                     if current_path.is_empty() {
                         return Ok(());
@@ -1360,14 +1499,14 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
                 })();
                 let _ = reply.send(result);
             }
-            Ok(AudioCommand::Volume(value, reply)) => {
+            AudioCommand::Volume(value, reply) => {
                 volume = value.clamp(0.0, 1.0);
                 if let Some(player) = &sink {
                     player.set_volume(volume);
                 }
                 let _ = reply.send(Ok(()));
             }
-            Ok(AudioCommand::Speed(value, reply)) => {
+            AudioCommand::Speed(value, reply) => {
                 let next_speed = value.clamp(0.5, 2.0);
                 if speed > 0.0 {
                     duration *= speed as f64 / next_speed as f64;
@@ -1378,7 +1517,7 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
                 }
                 let _ = reply.send(Ok(()));
             }
-            Ok(AudioCommand::Status(reply)) => {
+            AudioCommand::Status(reply) => {
                 if let Some(counter) = &underrun_counter {
                     let current = counter.load(Ordering::Relaxed);
                     if current > reported_underruns {
@@ -1398,7 +1537,6 @@ fn audio_worker(receiver: mpsc::Receiver<AudioCommand>) {
                     position_offset,
                 ));
             }
-            Err(_) => break,
         }
     }
 }
@@ -1691,6 +1829,156 @@ fn remove_library_tracks(app: AppHandle, track_paths: Vec<String>) -> Result<usi
     Ok(removed)
 }
 
+// ── System media controls (Windows SMTC) ─────────────────────────────────────
+// Registers MFLAC! with Windows' System Media Transport Controls so that keyboard media
+// keys, Bluetooth headset buttons and a touchpad gesture mapped to "Play/pause" (Settings ->
+// Bluetooth & devices -> Touchpad -> Three-finger gestures -> Taps) control playback, and the
+// Windows volume pop-up shows the current track. The key presses are forwarded to the web UI
+// as a "mflac:media-key" event so that queue, shuffle and sort order are all respected.
+enum MediaMessage {
+    Update {
+        title: String,
+        artist: String,
+        album: String,
+        playing: bool,
+        has_track: bool,
+        position: f64,
+        duration: f64,
+    },
+}
+
+struct MediaBridge {
+    sender: std::sync::Mutex<Option<mpsc::Sender<MediaMessage>>>,
+}
+
+#[cfg(target_os = "windows")]
+fn start_media_controls(app: &AppHandle, bridge: &MediaBridge) {
+    use souvlaki::{
+        MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition,
+        PlatformConfig,
+    };
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let Ok(hwnd) = window.hwnd() else {
+        eprintln!("MFLAC: no window handle for media controls.");
+        return;
+    };
+    let hwnd_value = hwnd.0 as usize;
+    let (sender, receiver) = mpsc::channel::<MediaMessage>();
+    if let Ok(mut slot) = bridge.sender.lock() {
+        *slot = Some(sender);
+    }
+    let app_handle = app.clone();
+
+    let spawned = thread::Builder::new()
+        .name("mflac-media-controls".into())
+        .spawn(move || {
+            win_sched::init_com_multithreaded();
+            let config = PlatformConfig {
+                dbus_name: "mflac",
+                display_name: "MFLAC!",
+                hwnd: Some(hwnd_value as *mut std::ffi::c_void),
+            };
+            let mut controls = match MediaControls::new(config) {
+                Ok(controls) => controls,
+                Err(error) => {
+                    eprintln!("MFLAC: media controls unavailable: {error:?}");
+                    return;
+                }
+            };
+            let event_handle = app_handle.clone();
+            let attached = controls.attach(move |event| {
+                let action = match event {
+                    MediaControlEvent::Play => "play",
+                    MediaControlEvent::Pause => "pause",
+                    MediaControlEvent::Toggle => "toggle",
+                    MediaControlEvent::Next => "next",
+                    MediaControlEvent::Previous => "previous",
+                    MediaControlEvent::Stop => "stop",
+                    _ => return,
+                };
+                let _ = event_handle.emit("mflac:media-key", action);
+            });
+            if let Err(error) = attached {
+                eprintln!("MFLAC: could not attach media key handler: {error:?}");
+                return;
+            }
+            eprintln!("MFLAC: media keys / SMTC ready.");
+
+            let mut last_track_key = String::new();
+            while let Ok(message) = receiver.recv() {
+                let MediaMessage::Update {
+                    title,
+                    artist,
+                    album,
+                    playing,
+                    has_track,
+                    position,
+                    duration,
+                } = message;
+                if !has_track {
+                    let _ = controls.set_playback(MediaPlayback::Stopped);
+                    last_track_key.clear();
+                    continue;
+                }
+                let track_key = format!("{title}\u{1}{artist}\u{1}{album}");
+                if track_key != last_track_key {
+                    let _ = controls.set_metadata(MediaMetadata {
+                        title: Some(title.as_str()),
+                        artist: Some(artist.as_str()),
+                        album: Some(album.as_str()),
+                        cover_url: None,
+                        duration: if duration > 0.0 {
+                            Some(Duration::from_secs_f64(duration))
+                        } else {
+                            None
+                        },
+                    });
+                    last_track_key = track_key;
+                }
+                let progress = Some(MediaPosition(Duration::from_secs_f64(position.max(0.0))));
+                let _ = controls.set_playback(if playing {
+                    MediaPlayback::Playing { progress }
+                } else {
+                    MediaPlayback::Paused { progress }
+                });
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("MFLAC: could not start the media controls thread: {error}");
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn start_media_controls(_app: &AppHandle, _bridge: &MediaBridge) {}
+
+#[tauri::command]
+fn media_update(
+    bridge: State<'_, MediaBridge>,
+    title: String,
+    artist: String,
+    album: String,
+    playing: bool,
+    has_track: bool,
+    position: f64,
+    duration: f64,
+) -> Result<(), String> {
+    if let Some(sender) = bridge.sender.lock().map_err(|e| e.to_string())?.as_ref() {
+        let _ = sender.send(MediaMessage::Update {
+            title,
+            artist,
+            album,
+            playing,
+            has_track,
+            position,
+            duration,
+        });
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tune_process_for_background_audio();
@@ -1698,6 +1986,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AudioEngine::new())
+        .manage(MediaBridge {
+            sender: std::sync::Mutex::new(None),
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
@@ -1737,9 +2028,15 @@ pub fn run() {
                     app.asset_protocol_scope().allow_file(path)?;
                 }
             }
+            // Windows media keys / touchpad play-pause gesture (system media transport controls).
+            if let Some(bridge) = app.try_state::<MediaBridge>() {
+                start_media_controls(app.handle(), &bridge);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_follow_output_device,
+            media_update,
             get_library,
             get_track_art,
             scan_music_folder,

@@ -203,6 +203,7 @@ app.innerHTML = `
           <label>Accent colour<input id="accent-colour" type="color" value="#c9b99e"></label>
           <label>Playback speed<select id="playback-speed"><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.1">1.1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></label>
           <label class="setting-check"><input id="low-power" type="checkbox" checked> Low Power Mode</label>
+          <label class="setting-check"><input id="follow-output" type="checkbox" checked> Follow system audio device (Bluetooth)</label>
           <label class="setting-check"><input id="remember-panels" type="checkbox" checked> Remember panel state</label>
         </div>
         <div class="settings-actions"><button class="import-button" id="manage-folders">Manage imported folders</button><button class="import-button" id="backup-export">Export library backup</button><button class="import-button" id="backup-restore">Restore backup</button><button class="import-button" id="settings-about">About &amp; credits</button><input id="backup-file" type="file" accept="application/json,.json" hidden /></div>
@@ -715,6 +716,7 @@ function syncTrackSelection() {
 
 function updateUI({ animate = false } = {}) {
   const track = currentTrack();
+  syncMediaSession();
   if (!track) {
     $("#track-list").innerHTML = `<div class="empty-library"><strong>Your library is empty</strong><span>Add a folder of music and MFLAC! will remember it between sessions.</span><button type="button" id="empty-import">＋ Import a music folder</button></div>`;
     $("#empty-import")?.addEventListener("click", importMusicFolder);
@@ -889,6 +891,40 @@ async function togglePlayback() {
   } else if (state.playing) pause(); else play();
 }
 
+// ── Windows media keys / touchpad play-pause / now-playing flyout ───────────
+let lastMediaSyncAt = 0;
+let lastMediaKey = "";
+function syncMediaSession(force = false) {
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (!invoke || !state.nativeAudio) return;
+  const track = currentTrack();
+  const key = `${track?.path || ""}|${state.playing}`;
+  const now = Date.now();
+  if (!force && key === lastMediaKey && now - lastMediaSyncAt < 5000) return;
+  lastMediaKey = key;
+  lastMediaSyncAt = now;
+  invoke("media_update", {
+    title: track?.title || "",
+    artist: track?.artist || "",
+    album: track?.album || "",
+    playing: Boolean(state.playing),
+    hasTrack: Boolean(track),
+    position: Number(state.elapsed) || 0,
+    duration: Number(state.duration) || 0,
+  }).catch(() => {});
+}
+window.__TAURI__?.event?.listen?.("mflac:media-key", async (event) => {
+  switch (event.payload) {
+    case "toggle": await togglePlayback(); break;
+    case "play": if (!state.playing) await togglePlayback(); break;
+    case "pause":
+    case "stop": if (state.playing) await pause(); break;
+    case "next": nextTrack(); break;
+    case "previous": previousTrack(); break;
+  }
+  syncMediaSession(true);
+});
+
 function startNativePolling() {
   if (!state.nativeAudio) return;
   const desiredInterval = (mainWindowBackgroundMode || document.hidden) ? 1500 : 650;
@@ -900,6 +936,12 @@ function startNativePolling() {
     try {
       const status = await window.__TAURI__.core.invoke("audio_status");
       state.elapsed = status.position || 0; state.duration = status.duration || state.duration;
+      // The backend pauses by itself if the output device disappears (e.g. headphones off).
+      if (!status.playing && !status.ended && state.playing) {
+        state.playing = false; stopNativePolling(); updateUI(); syncMediaSession(true);
+        return;
+      }
+      syncMediaSession();
       updateLyricPreview(currentTrack(), state.elapsed);
       if (!mainSeekDragging) {
         $("#elapsed-time").textContent = durationLabel(state.elapsed);
@@ -1398,6 +1440,10 @@ async function loadSettings() {
     if(queue) { try { state.queue=JSON.parse(queue); renderQueue(); } catch {} }
     if(lastPath) { const index=state.tracks.findIndex(track=>track.path===lastPath); if(index>=0) { state.current=index; updateUI(); const savedPosition=await invoke("get_app_state",{key:"lastPosition"}); if(savedPosition) state.elapsed=Number(savedPosition)||0; } }
     if (accent) { state.accent=accent; document.documentElement.style.setProperty("--accent",accent); $("#accent-colour").value=accent; }
+    const followOutput = await invoke("get_app_state", { key:"followOutput" });
+    const follow = followOutput !== "false";
+    $("#follow-output").checked = follow;
+    invoke("set_follow_output_device", { enabled: follow }).catch(() => {});
     if (low !== null && low !== undefined) { state.lowPower=low !== "false"; $("#low-power").checked=state.lowPower; document.documentElement.classList.toggle("reduced-effects",state.lowPower); }
   } catch (error) { console.warn("Settings could not be restored",error); }
 }
@@ -1450,6 +1496,12 @@ $("#settings-close").addEventListener("click",()=>{ $("#settings-overlay").class
 $("#settings-about").addEventListener("click",()=>{ $("#about-overlay").classList.add("open"); $("#about-overlay").setAttribute("aria-hidden","false"); });
 $("#about-close").addEventListener("click",()=>{ $("#about-overlay").classList.remove("open"); $("#about-overlay").setAttribute("aria-hidden","true"); });
 $("#accent-colour").addEventListener("input",event=>{ state.accent=event.target.value; document.documentElement.style.setProperty("--accent",state.accent); persistSetting("accent",state.accent); });
+$("#follow-output").addEventListener("change", event => {
+  const enabled = event.target.checked;
+  persistSetting("followOutput", enabled);
+  window.__TAURI__?.core?.invoke?.("set_follow_output_device", { enabled }).catch(() => {});
+  showToast(enabled ? "Audio will follow your system output device." : "Audio stays on the current output device.");
+});
 $("#low-power").addEventListener("change",event=>{ state.lowPower=event.target.checked; document.documentElement.classList.toggle("reduced-effects",state.lowPower); persistSetting("lowPower",state.lowPower); });
 $("#playback-speed").addEventListener("change",event=>{ const speed=Number(event.target.value); if(state.nativeAudio) window.__TAURI__.core.invoke("audio_set_speed",{speed}).then(()=>showToast(`Playback speed ${speed}×`)).catch(error=>showToast(String(error))); else { audio.playbackRate=speed; showToast(`Playback speed ${speed}×`); } });
 async function refreshLibraryRoots() {

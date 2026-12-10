@@ -1,7 +1,7 @@
 {
   "name": "mflac",
   "private": true,
-  "version": "1.2.2",
+  "version": "1.6.0",
   "type": "module",
   "scripts": {
     "tauri": "tauri",
