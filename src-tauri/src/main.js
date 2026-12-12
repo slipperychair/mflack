@@ -29,24 +29,93 @@ const state = {
   sortDir: "asc",
   nativeAudio: Boolean(window.__TAURI__?.core?.invoke),
 };
-const artworkCache = new Map();
+const artworkCache = new Map(); // track path -> { large, thumb } (small re-encoded covers, never the originals)
 const selectedTrackPaths = new Set();
 let selectionMode = false;
 let selectionAnchorIndex = null;
-// Embedded covers can be 1-3 MB base64 strings each. Cap the cache by total size, not just
-// count, so scrolling a big library cannot balloon the WebView on a 4 GB machine.
-const ARTWORK_CACHE_MAX_CHARS = 16_000_000;
+// ── Artwork memory management ────────────────────────────────────────────────
+// Embedded covers are often 1-3 MB (1400-3000 px). Using them directly for 44 px list rows and
+// small panels meant WebView2 decoded every one at full resolution (8-36 MB each) and kept
+// several copies of the multi-megabyte data URL (JS cache + DOM style + CSS value).
+// Every cover is now decoded ONCE at reduced size and re-encoded into two small JPEGs:
+//   large (720 px, now-playing / hero / lyrics) and thumb (96 px, track rows and mini-player).
+// The original is discarded immediately.
+const ART_LARGE_SIDE = 720;
+const ART_THUMB_SIDE = 96;
+const ARTWORK_CACHE_MAX_CHARS = 12_000_000;
 let artworkCacheChars = 0;
-function rememberArtwork(path, art) {
-  if (!path || !art) return;
-  if (artworkCache.has(path)) { artworkCacheChars -= artworkCache.get(path).length; artworkCache.delete(path); }
-  artworkCache.set(path, art);
-  artworkCacheChars += art.length;
-  while ((artworkCacheChars > ARTWORK_CACHE_MAX_CHARS || artworkCache.size > 64) && artworkCache.size > 1) {
+const artworkInflight = new Map();
+let artworkJobs = Promise.resolve();
+
+function artworkEntrySize(entry) { return (entry?.large?.length || 0) + (entry?.thumb?.length || 0); }
+function rememberArtwork(path, entry) {
+  if (!path || !entry) return;
+  if (artworkCache.has(path)) { artworkCacheChars -= artworkEntrySize(artworkCache.get(path)); artworkCache.delete(path); }
+  artworkCache.set(path, entry);
+  artworkCacheChars += artworkEntrySize(entry);
+  while ((artworkCacheChars > ARTWORK_CACHE_MAX_CHARS || artworkCache.size > 160) && artworkCache.size > 1) {
     const oldest = artworkCache.keys().next().value;
-    artworkCacheChars -= artworkCache.get(oldest).length;
+    artworkCacheChars -= artworkEntrySize(artworkCache.get(oldest));
     artworkCache.delete(oldest);
   }
+}
+function dataUrlToBlob(dataUrl) {
+  const comma = dataUrl.indexOf(",");
+  if (!dataUrl.startsWith("data:") || comma < 0) return null;
+  const mime = dataUrl.slice(5, dataUrl.indexOf(";")) || "image/jpeg";
+  const binary = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: mime });
+}
+// Jobs run one at a time so a screenful of thumbnails cannot decode many large images at once.
+function queueArtworkJob(job) {
+  const run = artworkJobs.then(job, job);
+  artworkJobs = run.catch(() => {});
+  return run;
+}
+async function buildArtRenditions(dataUrl) {
+  const blob = dataUrlToBlob(dataUrl);
+  if (!blob || typeof createImageBitmap !== "function") return { large: dataUrl, thumb: dataUrl };
+  // resizeWidth makes the decoder produce a reduced-size bitmap instead of the full image.
+  const bitmap = await createImageBitmap(blob, { resizeWidth: ART_LARGE_SIDE, resizeQuality: "medium" });
+  try {
+    const side = Math.min(bitmap.width, bitmap.height);
+    const sx = (bitmap.width - side) / 2;
+    const sy = (bitmap.height - side) / 2;
+    const encode = (size, quality) => {
+      const target = Math.max(1, Math.min(size, side));
+      const canvas = document.createElement("canvas");
+      canvas.width = target; canvas.height = target;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#101010";
+      context.fillRect(0, 0, target, target);
+      context.drawImage(bitmap, sx, sy, side, side, 0, 0, target, target);
+      const url = canvas.toDataURL("image/jpeg", quality);
+      canvas.width = 0; canvas.height = 0; // release the backing store right away
+      return url;
+    };
+    return { large: encode(ART_LARGE_SIDE, 0.88), thumb: encode(ART_THUMB_SIDE, 0.8) };
+  } finally {
+    bitmap.close();
+  }
+}
+// Single entry point for cover art: cache -> backend -> reduced renditions.
+function fetchArtwork(path) {
+  const cached = artworkCache.get(path);
+  if (cached) return Promise.resolve(cached);
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (!invoke || !path) return Promise.resolve(null);
+  if (artworkInflight.has(path)) return artworkInflight.get(path);
+  const promise = (async () => {
+    const raw = await invoke("get_track_art", { trackPath: path });
+    if (typeof raw !== "string" || !raw) return null;
+    const entry = await queueArtworkJob(() => buildArtRenditions(raw));
+    rememberArtwork(path, entry);
+    return entry;
+  })().finally(() => artworkInflight.delete(path));
+  artworkInflight.set(path, promise);
+  return promise;
 }
 let artworkObserver = null;
 let nativePollTimer = null;
@@ -382,18 +451,15 @@ function thumbnailStyle(track) {
 
 async function loadTrackThumbnail(track, node) {
   if (!track?.path || !node || node.dataset.loaded === "1" || node.dataset.loaded === "2") return;
-  const cached = artworkCache.get(track.path);
-  if (cached) { node.style.backgroundImage = `url("${cached}")`; node.dataset.loaded = "1"; return; }
-  const invoke = window.__TAURI__?.core?.invoke;
-  if (!invoke) return;
   node.dataset.loaded = "1";
   try {
-    const art = await invoke("get_track_art", { trackPath: track.path });
-    if (art) {
-      rememberArtwork(track.path, art);
-      node.style.backgroundImage = `linear-gradient(145deg,rgba(0,0,0,.02),rgba(0,0,0,.12)),url("${art}")`;
+    const entry = await fetchArtwork(track.path);
+    if (entry?.thumb) {
+      // The row may have scrolled out of view while the cover was being prepared.
+      if (node.dataset.loaded !== "1") return;
+      node.style.backgroundImage = `linear-gradient(145deg,rgba(0,0,0,.02),rgba(0,0,0,.12)),url("${entry.thumb}")`;
       node.classList.add("has-art");
-    } else node.dataset.loaded="2";
+    } else node.dataset.loaded = "2";
   } catch (error) { node.dataset.loaded = "0"; console.warn("Artwork thumbnail unavailable", error); }
 }
 
@@ -444,7 +510,7 @@ function hslToHex(h, s, l) {
   let rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x] : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
   return `#${rgb.map(v => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
-// Small cover renditions for the fullscreen lyrics window: a 320px square for the cover card
+// Small cover renditions for the fullscreen lyrics window: a 420px square for the cover card
 // and a 40px one that the lyrics window scales up and blurs as its glassy backdrop.
 // Together ~25 KB, sent once per track, instead of shipping the multi-MB original.
 function buildLyricsCovers(track, image) {
@@ -461,7 +527,7 @@ function buildLyricsCovers(track, image) {
       context.drawImage(image, sx, sy, side, side, 0, 0, size, size);
       return canvas.toDataURL("image/jpeg", quality);
     };
-    track.lyricsCover = { cover: render(320, 0.84), bg: render(40, 0.7) };
+    track.lyricsCover = { cover: render(420, 0.86), bg: render(40, 0.7) };
   } catch (error) {
     console.debug("Lyrics cover rendition skipped", error);
   }
@@ -532,27 +598,15 @@ function extractArtworkAccent(track) {
 }
 
 async function loadCurrentArtwork(track = currentTrack()) {
-  const invoke = window.__TAURI__?.core?.invoke;
   if (!track?.path || track.artLoaded || track.artLoading) return;
-  const cachedArt = artworkCache.get(track.path);
-  if (cachedArt) {
-    track.art = cachedArt;
-    track.artLoaded = true;
-    paintCurrentArtwork(track);
-    extractArtworkAccent(track);
-    publishLyricsState();
-    publishPlayerState();
-    return;
-  }
-  if (!invoke) return;
   const request = ++artworkRequest;
   track.artLoading = true;
   try {
-    const art = await invoke("get_track_art", { trackPath: track.path });
-    track.art = typeof art === "string" ? art : "";
+    const entry = await fetchArtwork(track.path);
+    track.art = entry?.large || "";
+    track.artThumb = entry?.thumb || "";
     track.artLoaded = true;
     if (request === artworkRequest && currentTrack() === track) {
-      rememberArtwork(track.path, track.art);
       paintCurrentArtwork(track);
       extractArtworkAccent(track);
       publishLyricsState();
@@ -789,7 +843,7 @@ async function setTrack(index, autoplay = true) {
   if (!state.tracks.length) return;
   const previous = currentTrack();
   state.current = (index + state.tracks.length) % state.tracks.length;
-  if (previous && previous !== currentTrack()) { previous.art=""; previous.artLoaded=false; previous.artLoading=false; }
+  if (previous && previous !== currentTrack()) { previous.art=""; previous.artThumb=""; previous.lyricsCover=null; previous.accentExtracted=false; previous.artLoaded=false; previous.artLoading=false; }
   state.elapsed = 0; state.playing = false;
   const track = currentTrack();
   if (state.nativeAudio && track.path) {
@@ -971,10 +1025,20 @@ let lastPublishedAccent = "";
 let lastPublishedAt = 0;
 let minimizeWatchTimer = null;
 let autoMiniShown = false;
+// Tell WebView2 to trim its memory while the window cannot be seen (minimised / hidden).
+// Playback runs in Rust, so music is unaffected. Older WebView2 runtimes ignore this call.
+let webviewLowMemory = false;
+function setWebviewMemoryMode(low) {
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (!invoke || webviewLowMemory === low) return;
+  webviewLowMemory = low;
+  invoke("set_webview_memory_mode", { low }).catch(() => {});
+}
 function setMainWindowBackgroundMode(enabled) {
   const next = Boolean(enabled);
   if (mainWindowBackgroundMode === next) return;
   mainWindowBackgroundMode = next;
+  setWebviewMemoryMode(next || document.hidden);
   if (state.playing && state.nativeAudio) startNativePolling();
   window.__TAURI__?.event?.emit?.("mflac:mini-background-mode", { enabled: next }).catch(() => {});
 }
@@ -1004,7 +1068,7 @@ function publishPlayerState(forceArtwork = false, forceClock = false) {
   };
 
   // Artwork may be several megabytes. Transfer only on change or when a window asks for a fresh snapshot.
-  if (forceArtwork || artworkChanged) payload.art = art;
+  if (forceArtwork || artworkChanged) payload.art = track.artThumb || art;
   lastPublishedTrack = key;
   lastPublishedArt = art;
   lastPublishedPlaying = state.playing;
@@ -1850,6 +1914,7 @@ function releaseIntroVideo() {
 // Never decode video while the window is hidden/minimized.
 document.addEventListener("visibilitychange", () => {
   document.body.classList.toggle("window-hidden", document.hidden);
+  setWebviewMemoryMode(document.hidden || mainWindowBackgroundMode);
   if (state.playing && state.nativeAudio) startNativePolling();
   const introVideo = $("#intro-video");
   if (!introVideo) return;

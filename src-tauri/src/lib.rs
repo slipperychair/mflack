@@ -1954,6 +1954,72 @@ fn start_media_controls(app: &AppHandle, bridge: &MediaBridge) {
 #[cfg(not(target_os = "windows"))]
 fn start_media_controls(_app: &AppHandle, _bridge: &MediaBridge) {}
 
+// ── WebView2 memory control ──────────────────────────────────────────────────
+// WebView2 (runtime 114+) exposes a "memory usage target level". Setting it to Low while the
+// window cannot be seen (minimised / hidden) lets the browser trim caches and renderer memory;
+// Normal restores it. Music plays in Rust, so playback is unaffected. On an older runtime the
+// interface is missing and this quietly does nothing.
+#[tauri::command(async)]
+fn set_webview_memory_mode(window: tauri::WebviewWindow, low: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        window
+            .with_webview(move |webview| {
+                use webview2_com::Microsoft::Web::WebView2::Win32::{
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19,
+                };
+                use windows::core::Interface;
+                unsafe {
+                    if let Ok(core) = webview.controller().CoreWebView2() {
+                        if let Ok(core19) = core.cast::<ICoreWebView2_19>() {
+                            let level = if low {
+                                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                            } else {
+                                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                            };
+                            let _ = core19.SetMemoryUsageTargetLevel(level);
+                        }
+                    }
+                }
+            })
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, low);
+    }
+    Ok(())
+}
+
+// The mini-player window is created on first use and merely hidden afterwards. A hidden window
+// still owns a whole WebView2 renderer process, so close it after it has stayed hidden for a
+// while; it is recreated transparently the next time it is needed.
+fn start_idle_window_reaper(app: &AppHandle) {
+    let handle = app.clone();
+    let spawned = thread::Builder::new()
+        .name("mflac-idle-windows".into())
+        .spawn(move || {
+            let mut hidden_since: Option<Instant> = None;
+            loop {
+                thread::sleep(Duration::from_secs(15));
+                match handle.get_webview_window("mini") {
+                    Some(mini) if !mini.is_visible().unwrap_or(true) => {
+                        let since = *hidden_since.get_or_insert_with(Instant::now);
+                        if since.elapsed() >= Duration::from_secs(90) {
+                            let _ = mini.close();
+                            hidden_since = None;
+                        }
+                    }
+                    _ => hidden_since = None,
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("MFLAC: idle window reaper unavailable: {error}");
+    }
+}
+
 #[tauri::command]
 fn media_update(
     bridge: State<'_, MediaBridge>,
@@ -2028,6 +2094,7 @@ pub fn run() {
                     app.asset_protocol_scope().allow_file(path)?;
                 }
             }
+            start_idle_window_reaper(app.handle());
             // Windows media keys / touchpad play-pause gesture (system media transport controls).
             if let Some(bridge) = app.try_state::<MediaBridge>() {
                 start_media_controls(app.handle(), &bridge);
@@ -2036,6 +2103,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             set_follow_output_device,
+            set_webview_memory_mode,
             media_update,
             get_library,
             get_track_art,

@@ -1,6 +1,6 @@
 [package]
 name = "astra-lyrics"
-version = "1.6.0"
+version = "1.6.1"
 description = "Mflac! local music player"
 authors = ["you"]
 edition = "2024"
@@ -29,6 +29,9 @@ cpal = "0.16"
 # touchpad "Play/pause" gesture, plus now-playing info in the Windows volume pop-up.
 [target.'cfg(windows)'.dependencies]
 souvlaki = "0.8"
+# Same versions tauri already uses; needed only to reach the WebView2 memory-level API.
+webview2-com = "0.39"
+windows = "0.62"
 
 # IMPORTANT for audio smoothness: rodio's mixer and the codecs run inside the real-time
 # audio path. With the default dev profile every dependency is compiled at opt-level 0,
