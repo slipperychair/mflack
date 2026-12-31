@@ -2231,6 +2231,29 @@ if (tauriEvents?.listen) {
       await window.__TAURI__?.window?.getCurrentWindow?.().setFocus?.();
     }
   });
+  tauriEvents.listen("mflac:lyrics-action", async (event) => {
+    const payload = event.payload || {};
+    if (payload.action !== "seek") return;
+    const requested = Number(payload.seconds);
+    if (!Number.isFinite(requested)) return;
+    const duration = Math.max(0, Number(state.duration || currentTrack()?.durationSeconds) || 0);
+    const seconds = Math.max(0, duration > 0 ? Math.min(duration, requested) : requested);
+    try {
+      if (state.nativeAudio) await window.__TAURI__.core.invoke("audio_seek", { seconds });
+      else if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, seconds);
+      else return;
+      state.elapsed = seconds;
+      $("#elapsed-time").textContent = durationLabel(seconds);
+      $("#seek").value = duration > 0 ? (seconds / duration) * 100 : 0;
+      mainSeekDragging = false;
+      lastPublishedAt = 0;
+      publishLyricsState();
+      publishPlayerState(false, true);
+    } catch (error) {
+      console.error("Lyrics-window seek failed:", error);
+      showToast("Could not seek to that position.");
+    }
+  });
   tauriEvents.listen("mflac:lyrics-ready", () => publishLyricsState(true));
   tauriEvents.listen("mflac:lyrics-closed", () => { state.lyricsOpen = false; });
   tauriEvents.listen("mflac:lyrics-loaded", (event) => {
