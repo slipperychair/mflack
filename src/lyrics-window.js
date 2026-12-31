@@ -56,7 +56,7 @@ app.innerHTML = `
 
       <footer class="lyrics-footer">
         <span id="elapsed">0:00</span>
-        <div class="lyrics-progress"><div id="progress-fill"></div></div>
+        <input id="lyrics-seek" class="lyrics-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek through track" disabled />
         <span id="duration">0:00</span>
       </footer>
       </div>
@@ -70,6 +70,8 @@ const tauri = window.__TAURI__;
 const currentWindow = tauri?.window?.getCurrentWindow?.()
   || tauri?.webviewWindow?.getCurrentWebviewWindow?.();
 let currentTrack = null;
+const lyricsSeek = $("#lyrics-seek");
+let lyricsSeekDragging = false;
 let lyricRows = [];
 let lastActive = -2;
 let lastRenderedTrack = "";
@@ -192,9 +194,52 @@ function updateLyricsClock() {
   const duration = Number(currentTrack.duration) || 0;
   $("#elapsed").textContent = formatTime(elapsed);
   $("#duration").textContent = formatTime(duration);
-  $("#progress-fill").style.width = duration > 0 ? `${Math.min(100, (elapsed / duration) * 100)}%` : "0%";
+  const progress = duration > 0 ? Math.min(100, (elapsed / duration) * 100) : 0;
+  if (!lyricsSeekDragging) lyricsSeek.value = String(Math.round(progress * 10));
+  lyricsSeek.disabled = duration <= 0;
+  lyricsSeek.style.setProperty("--seek-progress", `${progress}%`);
   renderLyrics(elapsed);
 }
+
+lyricsSeek.addEventListener("input", () => {
+  lyricsSeekDragging = true;
+  const duration = Number(currentTrack?.duration) || 0;
+  if (duration <= 0) return;
+  const progress = Number(lyricsSeek.value) / 10;
+  const previewElapsed = (Number(lyricsSeek.value) / 1000) * duration;
+  lyricsSeek.style.setProperty("--seek-progress", `${progress}%`);
+  $("#elapsed").textContent = formatTime(previewElapsed);
+  renderLyrics(previewElapsed);
+});
+
+lyricsSeek.addEventListener("change", async () => {
+  const duration = Number(currentTrack?.duration) || 0;
+  if (!currentTrack || duration <= 0) {
+    lyricsSeekDragging = false;
+    updateLyricsClock();
+    return;
+  }
+  const seconds = Math.max(0, Math.min(duration, (Number(lyricsSeek.value) / 1000) * duration));
+  try {
+    await tauri?.event?.emit?.("mflac:lyrics-action", { action: "seek", seconds });
+  } catch (error) {
+    console.error("Lyrics-window seek request failed:", error);
+  } finally {
+    lyricsSeekDragging = false;
+    updateLyricsClock();
+  }
+});
+
+lyricsSeek.addEventListener("pointercancel", () => {
+  lyricsSeekDragging = false;
+  updateLyricsClock();
+});
+lyricsSeek.addEventListener("blur", () => {
+  if (lyricsSeekDragging) {
+    lyricsSeekDragging = false;
+    updateLyricsClock();
+  }
+});
 
 function applyTrack(payload) {
   if (!payload) return;
