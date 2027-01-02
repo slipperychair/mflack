@@ -48,7 +48,7 @@ foreach ($asset in @('StoreLogo.png', 'Square150x150Logo.png', 'Square44x44Logo.
 }
 
 Write-Host '[3/4] Creating or reusing a local development signing certificate...' -ForegroundColor Cyan
-Invoke-Checked -Command 'winapp' -Arguments @('cert', 'generate', '--if-exists', 'skip') -FailureMessage 'Could not create the local MSIX development certificate.'
+Invoke-Checked -Command 'winapp' -Arguments @('cert', 'generate', '--manifest', (Join-Path $PSScriptRoot 'store\\Package.appxmanifest'), '--output', (Join-Path $PSScriptRoot 'devcert.pfx'), '--if-exists', 'skip') -FailureMessage 'Could not create the local MSIX development certificate.'
 
 Write-Host '[4/4] Packaging and signing the local-test MSIX...' -ForegroundColor Cyan
 Invoke-Checked -Command 'winapp' -Arguments @('pack', $stageDir, '--cert', (Join-Path $PSScriptRoot 'devcert.pfx')) -FailureMessage 'MSIX packaging failed.'
