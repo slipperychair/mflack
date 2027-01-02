@@ -45,11 +45,16 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
+      # Signing secrets are deliberately exposed only to manually dispatched runs.
+      # Pull-request builds remain useful for packaging validation but use an ephemeral cert.
       - name: Build and package MSIX
         shell: pwsh
+        env:
+          MFLAC_SIGNING_CERT_BASE64: ${{ github.event_name == 'workflow_dispatch' && secrets.MFLAC_SIGNING_CERT_BASE64 || '' }}
+          MFLAC_SIGNING_CERT_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.MFLAC_SIGNING_CERT_PASSWORD || '' }}
         run: npm run build:store:msix
 
-      - name: Upload unsigned-for-Store / development-signed test package
+      - name: Upload development-signed test package
         uses: actions/upload-artifact@v4
         with:
           name: MFLAC-MSIX-test
