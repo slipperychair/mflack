@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap">
+
+  <!-- Exact package identity assigned to MFLAC! in Microsoft Partner Center. -->
+  <Identity
+    Name="AbhinovMJ.MFLAC"
+    Publisher="CN=744390CD-6539-4B74-A843-7818085FD0CE"
+    Version="1.6.1.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MFLAC!</DisplayName>
+    <PublisherDisplayName>Abhinov M J</PublisherDisplayName>
+    <Logo>Assets\icon.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily
+      Name="Windows.Desktop"
+      MinVersion="10.0.22000.0"
+      MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="MFLAC"
+      Executable="astra-lyrics.exe"
+      EntryPoint="Windows.FullTrustApplication"
+      uap10:TrustLevel="mediumIL"
+      uap10:RuntimeBehavior="packagedClassicApp">
+      <uap:VisualElements
+        DisplayName="MFLAC!"
+        Description="A local music player for Windows."
+        BackgroundColor="#111111"
+        Square150x150Logo="Assets\icon.png"
+        Square44x44Logo="Assets\icon.png" />
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,0 +1,63 @@
+name: Microsoft Store MSIX build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'BUILD-STORE-MSIX.ps1'
+      - 'store/**'
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/store-msix.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Microsoft WinApp CLI
+        uses: microsoft/setup-WinAppCli@v0.3
+
+      - name: Verify WinApp CLI
+        run: winapp --help
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      # Signing secrets are deliberately exposed only to manually dispatched runs.
+      # Pull-request builds remain useful for packaging validation but use an ephemeral cert.
+      - name: Build and package MSIX
+        shell: pwsh
+        env:
+          MFLAC_SIGNING_CERT_BASE64: ${{ github.event_name == 'workflow_dispatch' && secrets.MFLAC_SIGNING_CERT_BASE64 || '' }}
+          MFLAC_SIGNING_CERT_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.MFLAC_SIGNING_CERT_PASSWORD || '' }}
+        run: npm run build:store:msix
+
+      - name: Upload development-signed test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MFLAC-MSIX-test
+          path: '*.msix'
+          if-no-files-found: error
+          retention-days: 7
