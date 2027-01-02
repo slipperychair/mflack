@@ -17,9 +17,39 @@ npm install
 npm run build:store:msix
 ```
 
-The script builds the current Tauri release, stages the resulting `astra-lyrics.exe` with the MSIX manifest and existing Store logo assets, creates/reuses a local development certificate, and packages a test MSIX.
+The script builds the current Tauri release, stages `astra-lyrics.exe` with the MSIX manifest and MFLAC! app icon, and packages a test MSIX. If the persistent-certificate environment variables are absent, it creates or reuses the local `devcert.pfx` file.
 
-The generated staging directory is under `src-tauri/target/`, which is already ignored by Git. The local certificate and generated MSIX are not intended to be committed.
+## Keep the GitHub Actions signing certificate consistent
+
+GitHub-hosted runners are temporary, so a certificate generated during a workflow run disappears when that runner is discarded. To make manually dispatched GitHub Actions builds use the same development signer, create one persistent PFX locally and store it only as GitHub Actions secrets.
+
+1. On a trusted Windows development machine, create a PFX and matching public CER. Use a unique password rather than the WinApp CLI default:
+
+   ```powershell
+   winapp cert generate --manifest .\store\Package.appxmanifest --output "$HOME\MFLAC-Store-Development.pfx" --password "<choose-a-strong-unique-password>" --export-cer
+   ```
+
+2. Trust the public certificate on each test PC (including your own) from an elevated PowerShell window:
+
+   ```powershell
+   Import-Certificate -FilePath "$HOME\MFLAC-Store-Development.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople"
+   ```
+
+3. Convert the PFX to one Base64 line without printing or sharing the private key:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\MFLAC-Store-Development.pfx")) | Set-Clipboard
+   ```
+
+4. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Create these two secrets:
+   - `MFLAC_SIGNING_CERT_BASE64`: paste the clipboard contents.
+   - `MFLAC_SIGNING_CERT_PASSWORD`: enter the exact PFX password chosen in step 1.
+
+5. Trigger the **Microsoft Store MSIX build** workflow using **Run workflow**. Manually dispatched builds use the persistent certificate. Pull-request builds intentionally do not receive signing secrets and use a temporary development certificate instead.
+
+Never commit, upload as a normal workflow artifact, or paste the PFX/private key or its password into an issue, pull request, chat, or repository file. The public CER is safe to distribute to test machines that need to trust the development signer.
+
+If the PFX is replaced, the signer thumbprint changes and test machines must trust the matching new CER. Keep the PFX and password backed up securely; GitHub secrets are not a backup.
 
 ## Before submitting to Microsoft Store
 
