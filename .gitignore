@@ -18,3 +18,10 @@ Thumbs.db
 
 # Temporary files
 *.tmp
+
+# Local MSIX signing and package outputs
+devcert.pfx
+devcert.cer
+*.msix
+*.msixbundle
+*.msixupload
