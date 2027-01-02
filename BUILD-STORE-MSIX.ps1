@@ -34,12 +34,12 @@ $stageDir = Join-Path $PSScriptRoot 'src-tauri\target\store-msix-stage'
 $assetsDir = Join-Path $stageDir 'Assets'
 New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
 
-Write-Host '[2/4] Staging the executable, manifest, and Store logos...' -ForegroundColor Cyan
+Write-Host '[2/4] Staging the executable, manifest, and MFLAC app icon...' -ForegroundColor Cyan
 Copy-Item -LiteralPath $exe -Destination (Join-Path $stageDir 'astra-lyrics.exe') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'store\Package.appxmanifest') -Destination (Join-Path $stageDir 'Package.appxmanifest') -Force
 
 $iconDir = Join-Path $PSScriptRoot 'src-tauri\icons'
-foreach ($asset in @('StoreLogo.png', 'Square150x150Logo.png', 'Square44x44Logo.png')) {
+foreach ($asset in @('icon.png')) {
     $source = Join-Path $iconDir $asset
     if (-not (Test-Path $source)) {
         throw "Required Store logo is missing: $source"
