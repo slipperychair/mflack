@@ -16,7 +16,7 @@
   <Properties>
     <DisplayName>MFLAC!</DisplayName>
     <PublisherDisplayName>Abhinov M J</PublisherDisplayName>
-    <Logo>Assets\\icon.png</Logo>
+    <Logo>Assets\icon.png</Logo>
   </Properties>
 
   <Dependencies>
@@ -41,8 +41,8 @@
         DisplayName="MFLAC!"
         Description="A local music player for Windows."
         BackgroundColor="#111111"
-        Square150x150Logo="Assets\\icon.png"
-        Square44x44Logo="Assets\\icon.png" />
+        Square150x150Logo="Assets\icon.png"
+        Square44x44Logo="Assets\icon.png" />
     </Application>
   </Applications>
 
