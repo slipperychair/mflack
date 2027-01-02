@@ -7,7 +7,8 @@
     "tauri": "tauri",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "tauri:dev:quiet": "tauri dev --no-watch"
+    "tauri:dev:quiet": "tauri dev --no-watch",
+    "build:store:msix": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\BUILD-STORE-MSIX.ps1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
