@@ -39,19 +39,45 @@ Copy-Item -LiteralPath $exe -Destination (Join-Path $stageDir 'astra-lyrics.exe'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'store\Package.appxmanifest') -Destination (Join-Path $stageDir 'Package.appxmanifest') -Force
 
 $iconDir = Join-Path $PSScriptRoot 'src-tauri\icons'
-foreach ($asset in @('icon.png')) {
-    $source = Join-Path $iconDir $asset
-    if (-not (Test-Path $source)) {
-        throw "Required MFLAC app icon is missing: $source"
+$sourceIcon = Join-Path $iconDir 'icon.png'
+if (-not (Test-Path $sourceIcon)) {
+    throw "Required MFLAC app icon is missing: $sourceIcon"
+}
+Copy-Item -LiteralPath $sourceIcon -Destination (Join-Path $assetsDir 'icon.png') -Force
+
+$certPath = Join-Path $PSScriptRoot 'devcert.pfx'
+$certPassword = 'password'
+$encodedCertificate = $env:MFLAC_SIGNING_CERT_BASE64
+$secretCertificatePassword = $env:MFLAC_SIGNING_CERT_PASSWORD
+
+Write-Host '[3/4] Preparing the MSIX signing certificate...' -ForegroundColor Cyan
+if (-not [string]::IsNullOrWhiteSpace($encodedCertificate) -or -not [string]::IsNullOrWhiteSpace($secretCertificatePassword)) {
+    if ([string]::IsNullOrWhiteSpace($encodedCertificate) -or [string]::IsNullOrWhiteSpace($secretCertificatePassword)) {
+        throw 'Both MFLAC_SIGNING_CERT_BASE64 and MFLAC_SIGNING_CERT_PASSWORD must be configured together.'
     }
-    Copy-Item -LiteralPath $source -Destination (Join-Path $assetsDir $asset) -Force
+
+    try {
+        $pfxBytes = [Convert]::FromBase64String($encodedCertificate)
+        [System.IO.File]::WriteAllBytes($certPath, $pfxBytes)
+    }
+    catch {
+        throw "MFLAC_SIGNING_CERT_BASE64 is not valid Base64: $($_.Exception.Message)"
+    }
+
+    $certPassword = $secretCertificatePassword
+    Write-Host 'Using the persistent signing certificate supplied through the build environment.' -ForegroundColor Green
+}
+else {
+    Write-Warning 'No persistent signing-certificate secrets were supplied. This build will use a local/temporary development certificate.'
+    Invoke-Checked -Command 'winapp' -Arguments @('cert', 'generate', '--manifest', (Join-Path $PSScriptRoot 'store\Package.appxmanifest'), '--output', $certPath, '--if-exists', 'skip') -FailureMessage 'Could not create the local MSIX development certificate.'
 }
 
-Write-Host '[3/4] Creating or reusing a local development signing certificate...' -ForegroundColor Cyan
-Invoke-Checked -Command 'winapp' -Arguments @('cert', 'generate', '--manifest', (Join-Path $PSScriptRoot 'store\\Package.appxmanifest'), '--output', (Join-Path $PSScriptRoot 'devcert.pfx'), '--if-exists', 'skip') -FailureMessage 'Could not create the local MSIX development certificate.'
+if (-not (Test-Path $certPath)) {
+    throw "Signing certificate was not created: $certPath"
+}
 
 Write-Host '[4/4] Packaging and signing the local-test MSIX...' -ForegroundColor Cyan
-Invoke-Checked -Command 'winapp' -Arguments @('pack', $stageDir, '--cert', (Join-Path $PSScriptRoot 'devcert.pfx')) -FailureMessage 'MSIX packaging failed.'
+Invoke-Checked -Command 'winapp' -Arguments @('pack', $stageDir, '--cert', $certPath, '--cert-password', $certPassword) -FailureMessage 'MSIX packaging failed.'
 
 Write-Host ''
 Write-Host 'MSIX packaging completed. Locate the generated .msix file in the repository root.' -ForegroundColor Green
