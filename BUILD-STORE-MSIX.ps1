@@ -42,7 +42,7 @@ $iconDir = Join-Path $PSScriptRoot 'src-tauri\icons'
 foreach ($asset in @('icon.png')) {
     $source = Join-Path $iconDir $asset
     if (-not (Test-Path $source)) {
-        throw "Required Store logo is missing: $source"
+        throw "Required MFLAC app icon is missing: $source"
     }
     Copy-Item -LiteralPath $source -Destination (Join-Path $assetsDir $asset) -Force
 }
