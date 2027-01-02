@@ -37,12 +37,10 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Install Microsoft WinApp CLI
-        shell: pwsh
-        run: |
-          winget install --id Microsoft.winappcli --exact --source winget --silent --accept-package-agreements --accept-source-agreements
-          if ($LASTEXITCODE -ne 0) {
-            throw "WinApp CLI installation failed with exit code $LASTEXITCODE"
-          }
+        uses: microsoft/setup-WinAppCli@v0.3
+
+      - name: Verify WinApp CLI
+        run: winapp --help
 
       - name: Install JavaScript dependencies
         run: npm ci
